@@ -188,6 +188,27 @@ services:
       - ./ingester/ingester.yaml:/etc/otel-collector-config.yaml:ro
       - ./ingester/opamp.yaml:/etc/opamp-config.yaml:ro
 
+  # SigNoz MCP server (HTTP mode). Reaches SigNoz on the compose network.
+  # SIGNOZ_MCP_API_KEY (.env) is a read-only signoz-viewer key, kept separate
+  # from the admin key used by the price sync. Empty means no server-side key;
+  # the server can still take per-request keys from clients.
+  signoz-mcp-server:
+    profiles:
+      - signoz
+    container_name: signoz-mcp-server
+    image: signoz/signoz-mcp-server:v0.17.0
+    restart: unless-stopped
+    depends_on:
+      signoz-signoz-0:
+        condition: service_healthy
+    environment:
+      - TRANSPORT_MODE=http
+      - MCP_SERVER_PORT=8000
+      - SIGNOZ_URL=http://signoz-signoz-0:8080
+      - SIGNOZ_API_KEY=${SIGNOZ_MCP_API_KEY:-}
+    ports:
+      - "${SIGNOZ_MCP_PORT:-8000}:8000"
+
 volumes:
   signoz-keeper-data:
   signoz-keeper-clickhouse:

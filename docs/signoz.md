@@ -47,6 +47,7 @@ Docker engine needs outbound HTTPS that one time.
 | `signoz-telemetrystore-clickhouse-0-0` | Telemetry store (ClickHouse 25.12.5) |
 | `signoz-telemetrykeeper-clickhousekeeper-0` | ClickHouse Keeper |
 | `signoz-metastore-postgres-0` | Metadata (Postgres 16) |
+| `signoz-mcp-server` | SigNoz MCP server (`signoz/signoz-mcp-server:v0.17.0`, HTTP) on host port `8000` at `/mcp` |
 
 Foundry v0.4.0 emits `signoz/signoz:latest` and
 `signoz/signoz-otel-collector:latest`. Those tags are pinned here to the
@@ -59,6 +60,8 @@ Foundry wrote into the lock file.
 | Variable | Default | Purpose |
 |---|---|---|
 | `SIGNOZ_UI_PORT` | `8080` | Host port for the SigNoz UI |
+| `SIGNOZ_MCP_PORT` | `8000` | Host port for the SigNoz MCP server (`http://localhost:8000/mcp`) |
+| `SIGNOZ_MCP_API_KEY` | unset | Read-only (`signoz-viewer`) service-account key for the MCP server; keep it separate from `SIGNOZ_API_KEY` |
 | `SIGNOZ_OTLP_ENDPOINT` | `signoz-ingester:4317` | Gateway export target (`host:port`) |
 | `SIGNOZ_POSTGRES_USER` | `signoz` | Postgres role |
 | `SIGNOZ_POSTGRES_PASSWORD` | `signoz` | Postgres password; must be URL-safe |
@@ -111,6 +114,56 @@ Sample SigNoz dashboards are JSON files in
 [`dashboards/signoz/`](../dashboards/signoz/). Import the ones you need.
 How to import, for SigNoz and the other backends, is in the
 [README](../README.md#dashboards).
+
+## MCP server
+
+The `signoz-mcp-server` service runs with the `signoz` profile. It serves the
+[SigNoz MCP server](https://signoz.io/docs/ai/signoz-mcp-server/) over HTTP at
+`http://localhost:8000/mcp` (change the port with `SIGNOZ_MCP_PORT`).
+
+### Server key
+
+The server reads `SIGNOZ_MCP_API_KEY` from `.env`. Use a read-only key:
+
+1. In the SigNoz UI, create a service account under **Settings > Service Accounts**.
+2. Assign it the `signoz-viewer` role.
+3. Open its **Keys** tab, click **Add Key**, and copy the value.
+4. Set `SIGNOZ_MCP_API_KEY` in `.env`, then restart the stack:
+
+```bash
+./scripts/start.sh signoz
+```
+
+Check that the server responds:
+
+```bash
+curl -s -o /dev/null -w "%{http_code}\n" -X POST http://localhost:8000/mcp \
+  -H "Content-Type: application/json" -H "Accept: application/json, text/event-stream" \
+  -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"check","version":"0"}}}'
+```
+
+A `200` means the server is up.
+
+### Connect a client
+
+Any MCP client that supports Streamable HTTP can connect. Give it the server URL,
+`http://localhost:8000/mcp`. Most clients take this as a JSON entry such as:
+
+```json
+{
+  "mcpServers": {
+    "signoz": {
+      "url": "http://localhost:8000/mcp"
+    }
+  }
+}
+```
+
+Use your client's own MCP settings for the exact file or command. Restart the
+client after adding the server so it loads it.
+
+If `SIGNOZ_MCP_API_KEY` is empty, the server starts without a key. Clients must then
+send their own key in a `SIGNOZ-API-KEY` header. 
 
 ## Regenerate from Foundry
 
