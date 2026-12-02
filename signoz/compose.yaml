@@ -1,6 +1,7 @@
 # SigNoz stack vendored from Foundry v0.4.0 (signoz/casting.yaml).
-# Adaptations: profile signoz, project network (no signoz-network), UI host
-# port only, pinned images, and startup order for the migrator.
+# Adaptations: profile signoz, project network (no signoz-network), UI and MCP
+# host ports only (MCP bound to loopback), pinned images, and startup order for
+# the migrator.
 # Included from the root compose.yaml. Do not publish 4317/4318 or ClickHouse.
 
 services:
@@ -207,7 +208,7 @@ services:
       - SIGNOZ_URL=http://signoz-signoz-0:8080
       - SIGNOZ_API_KEY=${SIGNOZ_MCP_API_KEY:-}
     ports:
-      - "${SIGNOZ_MCP_PORT:-8000}:8000"
+      - "127.0.0.1:${SIGNOZ_MCP_PORT:-8000}:8000"
 
 volumes:
   signoz-keeper-data:

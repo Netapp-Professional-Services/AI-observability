@@ -47,7 +47,7 @@ Docker engine needs outbound HTTPS that one time.
 | `signoz-telemetrystore-clickhouse-0-0` | Telemetry store (ClickHouse 25.12.5) |
 | `signoz-telemetrykeeper-clickhousekeeper-0` | ClickHouse Keeper |
 | `signoz-metastore-postgres-0` | Metadata (Postgres 16) |
-| `signoz-mcp-server` | SigNoz MCP server (`signoz/signoz-mcp-server:v0.17.0`, HTTP) on host port `8000` at `/mcp` |
+| `signoz-mcp-server` | SigNoz MCP server (`signoz/signoz-mcp-server:v0.17.0`, HTTP) on loopback port `8000` at `/mcp` |
 
 Foundry v0.4.0 emits `signoz/signoz:latest` and
 `signoz/signoz-otel-collector:latest`. Those tags are pinned here to the
@@ -60,7 +60,7 @@ Foundry wrote into the lock file.
 | Variable | Default | Purpose |
 |---|---|---|
 | `SIGNOZ_UI_PORT` | `8080` | Host port for the SigNoz UI |
-| `SIGNOZ_MCP_PORT` | `8000` | Host port for the SigNoz MCP server (`http://localhost:8000/mcp`) |
+| `SIGNOZ_MCP_PORT` | `8000` | Host port for the SigNoz MCP server (`http://localhost:8000/mcp`); bound to `127.0.0.1` only |
 | `SIGNOZ_MCP_API_KEY` | unset | Read-only (`signoz-viewer`) service-account key for the MCP server; keep it separate from `SIGNOZ_API_KEY` |
 | `SIGNOZ_OTLP_ENDPOINT` | `signoz-ingester:4317` | Gateway export target (`host:port`) |
 | `SIGNOZ_POSTGRES_USER` | `signoz` | Postgres role |
@@ -142,7 +142,14 @@ curl -s -o /dev/null -w "%{http_code}\n" -X POST http://localhost:8000/mcp \
   -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"check","version":"0"}}}'
 ```
 
-A `200` means the server is up.
+Without a key the server answers `401` with `Authorization or SIGNOZ-API-KEY header required`.
+That `401` means the server is up and needs a key. Send a key in the `SIGNOZ-API-KEY`
+header to get a `200`.
+
+A `200` on `initialize` or `tools/list` does not prove the key is valid, because the
+server does not check keys until a tool calls SigNoz. To confirm the key works, call a
+read tool such as `signoz_list_services`. An invalid key returns an `unauthenticated`
+error from SigNoz.
 
 ### Connect a client
 
@@ -162,8 +169,9 @@ Any MCP client that supports Streamable HTTP can connect. Give it the server URL
 Use your client's own MCP settings for the exact file or command. Restart the
 client after adding the server so it loads it.
 
-If `SIGNOZ_MCP_API_KEY` is empty, the server starts without a key. Clients must then
-send their own key in a `SIGNOZ-API-KEY` header. 
+If `SIGNOZ_MCP_API_KEY` is empty, the server starts without a server-side key and
+cannot query SigNoz on its own. Clients must then send their own key in a
+`SIGNOZ-API-KEY` header; requests without one fail with an authentication error.
 
 ## Regenerate from Foundry
 
