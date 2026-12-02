@@ -1,6 +1,7 @@
 # SigNoz stack vendored from Foundry v0.4.0 (signoz/casting.yaml).
-# Adaptations: profile signoz, project network (no signoz-network), UI host
-# port only, pinned images, and startup order for the migrator.
+# Adaptations: profile signoz, project network (no signoz-network), UI and MCP
+# host ports only (MCP bound to loopback), pinned images, and startup order for
+# the migrator.
 # Included from the root compose.yaml. Do not publish 4317/4318 or ClickHouse.
 
 services:
@@ -187,6 +188,27 @@ services:
     volumes:
       - ./ingester/ingester.yaml:/etc/otel-collector-config.yaml:ro
       - ./ingester/opamp.yaml:/etc/opamp-config.yaml:ro
+
+  # SigNoz MCP server (HTTP mode). Reaches SigNoz on the compose network.
+  # SIGNOZ_MCP_API_KEY (.env) is a read-only signoz-viewer key, kept separate
+  # from the admin key used by the price sync. Empty means no server-side key;
+  # the server can still take per-request keys from clients.
+  signoz-mcp-server:
+    profiles:
+      - signoz
+    container_name: signoz-mcp-server
+    image: signoz/signoz-mcp-server:v0.17.0
+    restart: unless-stopped
+    depends_on:
+      signoz-signoz-0:
+        condition: service_healthy
+    environment:
+      - TRANSPORT_MODE=http
+      - MCP_SERVER_PORT=8000
+      - SIGNOZ_URL=http://signoz-signoz-0:8080
+      - SIGNOZ_API_KEY=${SIGNOZ_MCP_API_KEY:-}
+    ports:
+      - "127.0.0.1:${SIGNOZ_MCP_PORT:-8000}:8000"
 
 volumes:
   signoz-keeper-data:
